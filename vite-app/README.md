@@ -89,6 +89,53 @@ pnpm build
 
 And you will see the generated file in `dist` that ready to be served.
 
+### Testing
+
+Install the project dependencies and the Chromium browser used by Playwright:
+
+```bash
+pnpm install
+pnpm exec playwright install chromium
+```
+
+Run all Playwright end-to-end tests:
+
+```bash
+pnpm test:e2e
+```
+
+Playwright automatically starts the Vite development server at
+`http://127.0.0.1:4173`, runs every test in `e2e/`, and stops the server when
+the test run finishes. A successful run reports all discovered tests as
+`passed`.
+
+Useful Playwright commands:
+
+```bash
+# Show the browser while the tests run
+pnpm test:e2e -- --headed
+
+# Open Playwright's interactive UI to watch the browser perform each test
+pnpm exec playwright test --ui
+
+# List all discovered Playwright tests
+pnpm test:e2e -- --list
+
+# Generate and open an HTML test report
+pnpm test:e2e -- --reporter=html
+pnpm exec playwright show-report
+```
+
+To verify the entire project, including unit tests and code quality checks, run:
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:e2e
+pnpm build
+```
+
 ## Deployment
 
 ### Deploy on Netlify

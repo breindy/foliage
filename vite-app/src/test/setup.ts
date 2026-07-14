@@ -35,6 +35,7 @@ Object.defineProperty(window, "matchMedia", {
 
 Object.defineProperty(globalThis, "requestAnimationFrame", {
   configurable: true,
+  writable: true,
   value: (callback: FrameRequestCallback) =>
     window.setTimeout(() => callback(performance.now()), 0),
 });

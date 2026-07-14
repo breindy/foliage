@@ -1,6 +1,6 @@
 import {
   ArrowRightIcon,
-  CheckCircleIcon,
+  ArrowLeftEndOnRectangleIcon,
   EnvelopeIcon,
 } from "@heroicons/react/24/outline";
 import { ComponentProps, forwardRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
 import Button from "components/atoms/button";
 import FormField from "components/molecules/form-field";
 import ReferralCodeField from "components/molecules/referral-code-field";
+import { useCountdown } from "hooks/useCountdown";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFERRAL_PATTERN = /^[a-zA-Z0-9_-]+$/;
@@ -19,6 +20,51 @@ const REFERRAL_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export interface MagicLinkFormValues {
   email: string;
   referralCode: string;
+}
+
+interface MagicLinkSuccess {
+  email: string;
+  expiresAt: string;
+}
+
+interface MagicLinkCountdownProps {
+  expiresAt: string;
+}
+
+function MagicLinkCountdown({ expiresAt }: MagicLinkCountdownProps) {
+  const countdown = useCountdown(expiresAt);
+  const formattedCountdown = `${String(countdown.minutes).padStart(
+    2,
+    "0",
+  )}:${String(countdown.seconds).padStart(2, "0")}`;
+  const timerLabel = countdown.isExpired
+    ? "Magic link has expired"
+    : `Magic link expires in ${countdown.minutes} minutes and ${countdown.seconds} seconds`;
+
+  return (
+    <div
+      className={`mt-6 rounded-xl border px-6 py-4 text-center ${countdown.isExpired ? "border-red-200 bg-red-50" : "border-emerald-200 bg-emerald-50"}`}
+    >
+      {countdown.isExpired ? (
+        <p role="status" className="text-sm font-bold text-red-950">
+          This link has expired
+        </p>
+      ) : (
+        <p className="text-sm font-semibold text-emerald-900">
+          Link expires in
+        </p>
+      )}
+      <time
+        role="timer"
+        aria-label={timerLabel}
+        aria-live="off"
+        dateTime={`PT${countdown.totalSeconds}S`}
+        className={`mt-1 block text-3xl font-black tracking-tight tabular-nums ${countdown.isExpired ? "text-red-950" : "text-emerald-950"}`}
+      >
+        {formattedCountdown}
+      </time>
+    </div>
+  );
 }
 
 export interface MagicLinkCardProps extends Omit<
@@ -43,7 +89,8 @@ const MagicLinkCard = forwardRef<HTMLElement, MagicLinkCardProps>(
     ref,
   ) => {
     const [isReferralOpen, setIsReferralOpen] = useState(false);
-    const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+    const [magicLinkSuccess, setMagicLinkSuccess] =
+      useState<MagicLinkSuccess | null>(null);
     const {
       clearErrors,
       formState: { errors, isSubmitting },
@@ -89,11 +136,11 @@ const MagicLinkCard = forwardRef<HTMLElement, MagicLinkCardProps>(
         const referralCode = values.referralCode.trim();
 
         try {
-          await onRequestMagicLink({
+          const result = await onRequestMagicLink({
             email,
-            ...(referralCode ? { referralCode } : {}),
+            ...(referralCode ? { fundingCode: referralCode } : {}),
           });
-          setSubmittedEmail(email);
+          setMagicLinkSuccess({ email, expiresAt: result.expiresAt });
         } catch (error) {
           setError("root.server", {
             type: "server",
@@ -110,7 +157,7 @@ const MagicLinkCard = forwardRef<HTMLElement, MagicLinkCardProps>(
     );
 
     const startOver = () => {
-      setSubmittedEmail(null);
+      setMagicLinkSuccess(null);
       setIsReferralOpen(false);
       reset();
       requestAnimationFrame(() => setFocus("email"));
@@ -140,39 +187,43 @@ const MagicLinkCard = forwardRef<HTMLElement, MagicLinkCardProps>(
         <div className="relative -mt-14 px-5 pb-7 sm:-mt-16 sm:px-10 sm:pb-10 lg:px-12">
           <h1
             id="magic-link-heading"
-            className="max-w-2xl text-3xl leading-[1.05] font-black tracking-tight text-emerald-950 sm:text-5xl"
+            className={`max-w-2xl text-3xl leading-[1.05] font-black tracking-tight text-emerald-950 sm:text-5xl ${
+              magicLinkSuccess ? "mx-auto text-center" : ""
+            }`}
           >
-            {heading}
+            {magicLinkSuccess ? "Check your email" : heading}
           </h1>
 
-          {submittedEmail ? null : (
+          {magicLinkSuccess ? null : (
             <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
               {description}
             </p>
           )}
 
-          {submittedEmail ? (
-            <div
-              role="status"
-              className="mt-9 flex flex-col items-start border-t border-stone-200 pt-8"
-            >
-              <span className="flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
-                <CheckCircleIcon aria-hidden="true" className="size-7" />
+          {magicLinkSuccess ? (
+            <div className="mt-9 flex flex-col items-center border-t border-stone-200 pt-8 text-center">
+              <span className="flex size-24 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+                <EnvelopeIcon aria-hidden="true" className="size-18" />
               </span>
-              <h2 className="mt-5 text-2xl font-bold text-emerald-950">
-                Check your email
-              </h2>
-              <p className="mt-2 max-w-xl text-base leading-7 text-stone-600">
+              <p
+                role="status"
+                className="mt-5 max-w-xl text-center text-base leading-7 text-stone-600"
+              >
                 We sent a secure sign-in link to{" "}
                 <strong className="font-semibold text-stone-800">
-                  {submittedEmail}
+                  {magicLinkSuccess.email}
                 </strong>
-                . Use it to continue to Foliage. If you’re new, we’ll create
-                your account automatically.
+                . If you requested more than one link, use the newest email.
               </p>
+
+              <MagicLinkCountdown
+                key={magicLinkSuccess.expiresAt}
+                expiresAt={magicLinkSuccess.expiresAt}
+              />
+
               <div className="mt-7">
                 <Button type="button" variant="secondary" onClick={startOver}>
-                  <EnvelopeIcon aria-hidden="true" className="size-5" />
+                  <ArrowLeftEndOnRectangleIcon aria-hidden="true" className="size-5" />
                   Use a different email
                 </Button>
               </div>

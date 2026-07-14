@@ -3,9 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   MagicLinkRequestError,
+  type MagicLinkAccepted,
   type RequestMagicLink,
 } from "app/auth/request-magic-link";
 import MagicLinkCard from "./magic-link-card";
+
+function acceptedIn15Minutes(): MagicLinkAccepted {
+  return {
+    status: "accepted",
+    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+  };
+}
 
 function renderCard(requestMagicLink = vi.fn<RequestMagicLink>()) {
   const user = userEvent.setup();
@@ -71,7 +79,7 @@ describe("MagicLinkCard", () => {
   it("submits a normalized email without an empty referral code", async () => {
     const requestMagicLink = vi
       .fn<RequestMagicLink>()
-      .mockResolvedValue({ status: "accepted" });
+      .mockResolvedValue(acceptedIn15Minutes());
     const { user } = renderCard(requestMagicLink);
 
     await user.type(
@@ -85,15 +93,18 @@ describe("MagicLinkCard", () => {
         email: "grower@example.com",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Check your email",
-    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Check your email",
+        level: 1,
+      }),
+    ).toBeVisible();
   });
 
   it("includes a normalized referral code when supplied", async () => {
     const requestMagicLink = vi
       .fn<RequestMagicLink>()
-      .mockResolvedValue({ status: "accepted" });
+      .mockResolvedValue(acceptedIn15Minutes());
     const { user } = renderCard(requestMagicLink);
 
     await user.type(screen.getByLabelText("Email address"), "leaf@example.com");
@@ -104,7 +115,7 @@ describe("MagicLinkCard", () => {
     await waitFor(() =>
       expect(requestMagicLink).toHaveBeenCalledWith({
         email: "leaf@example.com",
-        referralCode: "LEAF_42",
+        fundingCode: "LEAF_42",
       }),
     );
   });
@@ -132,7 +143,7 @@ describe("MagicLinkCard", () => {
   });
 
   it("disables the form while one request is pending", async () => {
-    let resolveRequest: ((value: { status: "accepted" }) => void) | undefined;
+    let resolveRequest: ((value: MagicLinkAccepted) => void) | undefined;
     const requestMagicLink = vi.fn<RequestMagicLink>(
       () =>
         new Promise((resolve) => {
@@ -151,9 +162,45 @@ describe("MagicLinkCard", () => {
     await user.click(submitButton);
     expect(requestMagicLink).toHaveBeenCalledTimes(1);
 
-    resolveRequest?.({ status: "accepted" });
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Check your email",
+    resolveRequest?.(acceptedIn15Minutes());
+    expect(
+      await screen.findByRole("heading", {
+        name: "Check your email",
+        level: 1,
+      }),
+    ).toBeVisible();
+  });
+
+  it("centers the success content and renders a non-live countdown", async () => {
+    const requestMagicLink = vi
+      .fn<RequestMagicLink>()
+      .mockResolvedValue(acceptedIn15Minutes());
+    const { user } = renderCard(requestMagicLink);
+
+    await user.type(screen.getByLabelText("Email address"), "leaf@example.com");
+    await user.click(screen.getByRole("button", { name: "Send secure link" }));
+
+    const heading = await screen.findByRole("heading", {
+      name: "Check your email",
+      level: 1,
+    });
+    const successCopy = screen.getByRole("status");
+    const timer = screen.getByRole("timer");
+
+    expect(
+      screen.getAllByRole("heading", { name: "Check your email" }),
+    ).toHaveLength(1);
+    expect(heading).toHaveClass("mx-auto", "text-center");
+    expect(successCopy).toHaveClass("text-center");
+    expect(successCopy).toHaveTextContent(
+      "If you requested more than one link, use the newest email.",
     );
+    expect(successCopy.parentElement).toHaveClass(
+      "items-center",
+      "text-center",
+    );
+    expect(timer).toHaveTextContent("15:00");
+    expect(timer).toHaveAttribute("aria-live", "off");
+    expect(timer).toHaveClass("tabular-nums");
   });
 });

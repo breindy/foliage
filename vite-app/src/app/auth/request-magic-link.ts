@@ -1,10 +1,13 @@
+import { apiRequest } from "app/api/api-client";
+
 export interface MagicLinkRequest {
   email: string;
-  referralCode?: string;
+  fundingCode?: string;
 }
 
 export interface MagicLinkAccepted {
   status: "accepted";
+  expiresAt: string;
 }
 
 export type RequestMagicLink = (
@@ -45,22 +48,41 @@ function getErrorForStatus(status: number) {
   return new MagicLinkRequestError("Magic-link request was rejected");
 }
 
+function isMagicLinkAccepted(value: unknown): value is MagicLinkAccepted {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.status === "accepted" &&
+    typeof candidate.expiresAt === "string" &&
+    Number.isFinite(Date.parse(candidate.expiresAt))
+  );
+}
+
 export const requestMagicLink: RequestMagicLink = async (payload) => {
-  const apiBaseUrl =
-    import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "") ?? "";
-  const response = await fetch(`${apiBaseUrl}/auth/magic-links`, {
+  const response = await apiRequest("/auth/magic_links", {
     method: "POST",
-    credentials: "include",
     headers: {
-      Accept: "application/json",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      email: payload.email,
+      ...(payload.fundingCode ? { funding_code: payload.fundingCode } : {}),
+    }),
   });
 
   if (!response.ok) {
     throw getErrorForStatus(response.status);
   }
 
-  return { status: "accepted" };
+  const responseBody: unknown = await response.json().catch(() => null);
+
+  if (!isMagicLinkAccepted(responseBody)) {
+    throw new MagicLinkRequestError("Magic-link response was invalid");
+  }
+
+  return responseBody;
 };
+import { apiRequest } from "app/api/api-client";
