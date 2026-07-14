@@ -1,0 +1,17 @@
+@import "tailwindcss" source(".");
+@plugin "@tailwindcss/forms";
+
+@layer base {
+  html {
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply m-0 min-w-80 bg-neutral-100 text-neutral-900;
+  }
+
+  #root {
+    isolation: isolate;
+  }
+}

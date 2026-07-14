@@ -1,0 +1,9 @@
+node_modules
+.idea
+dist
+.eslintcache
+.env
+.env.local
+
+# DS store
+.DS_Store
